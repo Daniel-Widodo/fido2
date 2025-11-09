@@ -1,0 +1,3 @@
+package pkg
+
+const CHARSET_ALPHA_NUMERIC = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"

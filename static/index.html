@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>FIDO2 Demo</title>
+</head>
+<body>
+  <h1>FIDO2 / WebAuthn Demo</h1>
+  <input id="username" placeholder="username" />
+  <button onclick="register()">Register</button>
+  <button onclick="login()">Login</button>
+  <pre id="log"></pre>
+
+  <script>
+    const BASE_URL = "http://localhost:8080/passkey"
+
+    async function register() {
+      const username = document.getElementById("username").value;
+      const res = await fetch(BASE_URL + `/register/begin?username=${username}`);
+      const options = await res.json();
+      options.publicKey.challenge = bufferDecode(options.publicKey.challenge);
+      options.publicKey.user.id = bufferDecode(options.publicKey.user.id);
+
+      const cred = await navigator.credentials.create(options);
+      const attResp = {
+        id: cred.id,
+        rawId: bufferEncode(cred.rawId),
+        response: {
+          attestationObject: bufferEncode(cred.response.attestationObject),
+          clientDataJSON: bufferEncode(cred.response.clientDataJSON),
+        },
+        type: cred.type,
+      };
+
+      await fetch(BASE_URL + `/register/finish?username=${username}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(attResp),
+      }).then(r => r.text()).then(t => log(t));
+    }
+
+    async function login() {
+      const username = document.getElementById("username").value;
+      const res = await fetch(BASE_URL + `/login/begin?username=${username}`);
+      const options = await res.json();
+      options.publicKey.challenge = bufferDecode(options.publicKey.challenge);
+      options.publicKey.allowCredentials = options.publicKey.allowCredentials.map(c => ({
+        ...c, id: bufferDecode(c.id)
+      }));
+
+      const assertion = await navigator.credentials.get(options);
+      const authResp = {
+        id: assertion.id,
+        rawId: bufferEncode(assertion.rawId),
+        response: {
+          authenticatorData: bufferEncode(assertion.response.authenticatorData),
+          clientDataJSON: bufferEncode(assertion.response.clientDataJSON),
+          signature: bufferEncode(assertion.response.signature),
+          userHandle: bufferEncode(assertion.response.userHandle),
+        },
+        type: assertion.type,
+      };
+
+      await fetch(BASE_URL + `/login/finish?username=${username}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(authResp),
+      }).then(r => r.text()).then(t => log(t));
+    }
+
+    function bufferDecode(value) {
+      return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    }
+    function bufferEncode(value) {
+      return btoa(String.fromCharCode(...new Uint8Array(value)))
+        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+    }
+    function log(t) {
+      document.getElementById("log").textContent = t;
+    }
+  </script>
+</body>
+</html>
